@@ -169,6 +169,30 @@ Then check in the browser (accept the self-signed certificate warning):
 | MLflow     | https://localhost/mlflow/        |
 | Airflow    | https://localhost/airflow/ (login: `admin` / `airflow`) |
 
+## Local services and demonstration accounts
+
+These accounts exist only on a local stack or cluster. Change them before exposing any service.
+
+| Service | Deployment | URL | Username | Password | Notes |
+|---------|------------|-----|----------|----------|-------|
+| Airflow | Local stack | `http://localhost:8080` | `admin` | `airflow` | Defined in `docker-compose.yml` |
+| Airflow | Legacy dev compose | `http://localhost:8080` | `airflow` | `airflow` | Defined in `src/docker/docker-compose-dev.yml` |
+| Airflow | Kubernetes | `http://localhost:18080` via port-forward | `admin` | `airflow` | Placeholder in `kubernetes/airflow-secret.yaml` |
+| MLflow | Local stack | `http://localhost:5000` | none | none | Local tracking UI |
+| Grafana | Local stack | `http://localhost:3000` | `admin` | `admin` | Local monitoring UI |
+| Prometheus | Local stack | `http://localhost:9090` | none | none | Local monitoring only |
+| Nginx gateway | Local stack | `https://localhost` | local `.htpasswd` users | stored as hashes | Local gateway file, not committed |
+| Streamlit presentation | Hosted | [rainpredictionmlops.streamlit.app](https://rainpredictionmlops.streamlit.app/) | none | none | Public presentation and prediction demonstration |
+
+## Airflow keys for Kubernetes
+
+`kubernetes/airflow-secret.yaml` ships without encryption keys. Before deploying, generate them and paste them into the file:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"   # AIRFLOW__CORE__FERNET_KEY
+python -c "import secrets; print(secrets.token_urlsafe(48))"                                   # AIRFLOW__WEBSERVER__SECRET_KEY
+```
+
 ## Troubleshooting
 
 - **`dvc pull` fails / `Init:Error` on Airflow pods** — double-check your

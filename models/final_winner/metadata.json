@@ -233,6 +233,28 @@
     "test_start_date": "2015-12-04",
     "test_end_date": "2026-07-12"
   },
+  "metrics_by_source": {
+    "station_holdout": {
+      "roc_auc": 0.9018698610106558,
+      "accuracy": 0.8472042334307812,
+      "f1": 0.6867935978153683,
+      "precision": 0.6348338241480859,
+      "recall": 0.7480171844018506,
+      "rows": 27023,
+      "start_date": "2015-12-04",
+      "end_date": "2017-06-25"
+    },
+    "open_meteo": {
+      "roc_auc": 0.8090354479843693,
+      "accuracy": 0.7598116169544741,
+      "f1": 0.6382978723404256,
+      "precision": 0.7086614173228346,
+      "recall": 0.5806451612903226,
+      "rows": 1274,
+      "start_date": "2026-06-12",
+      "end_date": "2026-07-12"
+    }
+  },
   "created_at_utc": "2026-07-15T10:37:20.864756+00:00",
   "artifact_path": "models/final_winner/winner_model.joblib",
   "config_path": "models/final_winner/model_config.json"

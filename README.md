@@ -26,7 +26,7 @@
   - [Production MLOps Contribution](#production-mlops-contribution)
   - [Repository Layout](#repository-layout)
 - [Model Serving](#model-serving)
-- [Run the Project](#run-the-project)
+- [Reproducibility and Setup](#reproducibility-and-setup)
 - [Deployment and Operations](#deployment-and-operations)
   - [Kubernetes](#kubernetes)
   - [Airflow Pipelines](#airflow-pipelines)
@@ -157,21 +157,17 @@ The split strategy was chronological instead of random.
 This is important for weather data because random splitting can leak future seasonal patterns into training.
 The workflow uses older observations for training and keeps the newest observations for final testing, so the model is evaluated closer to how it would behave on future data.
 
-The latest served artifact reports:
+The raw table now holds two sources. The WeatherAUS station archive ends on 25 June 2017; the daily ingestion added 30 days of Open-Meteo rows for June and July 2026, which are modelled values rather than station readings (pressure at sea level, reference evapotranspiration in place of pan evaporation). The newest 20% of rows form the test set, so it contains both, and the two are scored separately. The served model was trained on 113,488 rows up to 3 December 2015, with a decision threshold of 0.58.
 
-| Item | Value |
-|------|-------|
-| Training rows | 113,488 |
-| Test rows | 28,297 |
-| Test period | 2015-12-04 to 2026-07-12 |
-| Decision threshold | 0.58 |
-| ROC-AUC | 0.8945 |
-| F1-score | 0.6839 |
-| Precision | 0.6386 |
-| Recall | 0.7361 |
+| Test rows | Period | Rows | Rain days | ROC-AUC | F1 | Precision | Recall |
+|-----------|--------|-----:|----------:|--------:|---:|----------:|-------:|
+| Station hold-out | 2015-12-04 to 2017-06-25 | 27,023 | 22% | 0.902 | 0.687 | 0.635 | 0.748 |
+| Open-Meteo rows | 2026-06-12 to 2026-07-12 | 1,274 | 37% | 0.809 | 0.638 | 0.709 | 0.581 |
+| Both together | | 28,297 | 23% | 0.895 | 0.684 | 0.639 | 0.736 |
 
-The selected threshold prioritizes practical rain-event detection rather than only optimizing a default probability cutoff.
-That threshold is stored in metadata and reused by serving and validation code.
+The station hold-out is the fair measure of the model: the same instruments it learned from, on 18 months it never saw. There, raining today alone as a forecast reaches F1 0.45, and the model 0.69. The Open-Meteo rows are a check on transfer to a new source, and they show the cost: recall falls to 0.58, and the forecast barely beats raining today (F1 0.60). Thirty days of one winter cannot say more than that; retraining on a longer Open-Meteo record, or keeping the two sources apart, is the next step before the daily feed is trusted.
+
+The threshold was tuned on the validation period, before the test rows were seen, to favour detecting rain events over a default 0.5 cutoff. It is stored in metadata and reused by serving and validation code, and retraining now writes the scores for each source to the metadata as well.
 
 #### Data science outputs
 
@@ -405,7 +401,7 @@ This report records how the MLOps workflow depends on the running API service.
 
 ***
 
-## Run the Project
+## Reproducibility and Setup
 
 ### Reproducibility
 
@@ -428,20 +424,13 @@ This keeps the merged Git state consistent with the external artifact store.
 
 ***
 
-### Quick Start
+### Setup
 
 [`SETUP_GUIDE.md`](SETUP_GUIDE.md) contains the full setup sequence for DagsHub credentials, Nginx TLS certificates, Basic Auth users, Docker images, the k3d cluster, Kubernetes Secrets, deployment, verification, and troubleshooting.
 
 For the hosted project presentation, open [https://rainpredictionmlops.streamlit.app/](https://rainpredictionmlops.streamlit.app/).
 
-For a local presentation run:
-
-```bash
-python -m pip install -r presentation/requirements.txt
-python -m streamlit run presentation/mlops_streamlit_presentation.py
-```
-
-For the full local or Kubernetes runtime, complete the secret and certificate steps in the setup guide before starting services.
+The local and Kubernetes runtimes need the secret and certificate steps in the setup guide before any service starts.
 
 ***
 
@@ -749,16 +738,7 @@ The Nginx TLS certificate, private key, and basic-auth file remain local secret 
 Before applying the full Kubernetes stack, the `nginx-tls-and-auth` secret is created from the local files at `nginx/certs/nginx.crt`, `nginx/certs/nginx.key`, and `nginx/.htpasswd`.
 Keeping this secret outside `kubernetes/kustomization.yaml` allows the manifests to render from a clean checkout while still requiring the runtime secret before the gateway pod starts.
 
-```bash
-kubectl apply -f kubernetes/namespace.yaml
-kubectl create secret generic nginx-tls-and-auth \
-  --namespace rain-prediction \
-  --from-file=nginx.crt=nginx/certs/nginx.crt \
-  --from-file=nginx.key=nginx/certs/nginx.key \
-  --from-file=.htpasswd=nginx/.htpasswd \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl kustomize kubernetes --load-restrictor LoadRestrictionsNone | kubectl apply -f -
-```
+The commands are in [`SETUP_GUIDE.md`](SETUP_GUIDE.md), step 10.
 
 | `AIRFLOW_MLFLOW_TRACKING_URI` | Airflow-triggered runs appear in | Manual training runs appear in |
 |-------------------------------|----------------------------------|--------------------------------|
@@ -835,16 +815,7 @@ Each successful training run writes:
 
 ### Access and Security
 
-| Service | Deployment | URL | Username | Password | Notes |
-|---------|------------|-----|----------|----------|-------|
-| Airflow | Local stack | `http://localhost:8080` | `admin` | `airflow` | Defined in `docker-compose.yml` |
-| Airflow | Legacy dev compose | `http://localhost:8080` | `airflow` | `airflow` | Defined in `src/docker/docker-compose-dev.yml` |
-| Airflow | Kubernetes | `http://localhost:18080` via port-forward | `admin` | `airflow` | Placeholder in `kubernetes/airflow-secret.yaml` |
-| MLflow | Local stack | `http://localhost:5000` | none | none | Local tracking UI |
-| Grafana | Local stack | `http://localhost:3000` | `admin` | `admin` | Local monitoring UI |
-| Prometheus | Local stack | `http://localhost:9090` | none | none | Local monitoring only |
-| Nginx gateway | Local stack | `https://localhost` | local `.htpasswd` users | stored as hashes | Local gateway file, not committed |
-| Streamlit presentation | Hosted | [rainpredictionmlops.streamlit.app](https://rainpredictionmlops.streamlit.app/) | none | none | Public presentation and prediction demonstration |
+The services and their local demonstration accounts are listed in [`SETUP_GUIDE.md`](SETUP_GUIDE.md). None of them is used outside a local machine or cluster.
 
 The project separates committed configuration from local secrets.
 `.env`, `.dvc/config.local`, TLS certificates, and gateway password hashes are local runtime material and are not part of the committed model or orchestration report.

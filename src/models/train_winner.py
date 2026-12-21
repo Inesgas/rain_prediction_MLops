@@ -41,6 +41,35 @@ def _relative(path: Path) -> str:
     return str(path.relative_to(BASE_DIR))
 
 
+# The WeatherAUS station archive ends on this date; later rows come from the daily
+# Open-Meteo ingestion, a modelled source with different instruments and definitions.
+STATION_ARCHIVE_END = pd.Timestamp("2017-06-25")
+
+
+def scores_by_source(test_dates: pd.Series, y_true: pd.Series, probabilities, threshold: float) -> dict[str, dict[str, Any]]:
+    dates = pd.to_datetime(test_dates).reset_index(drop=True)
+    y = y_true.reset_index(drop=True)
+    proba = pd.Series(probabilities)
+    groups = {
+        "station_holdout": dates <= STATION_ARCHIVE_END,
+        "open_meteo": dates > STATION_ARCHIVE_END,
+    }
+    result: dict[str, dict[str, Any]] = {}
+    for name, mask in groups.items():
+        if int(mask.sum()) == 0 or y[mask].nunique() < 2:
+            continue
+        scores = {key: float(value) for key, value in score_predictions(y[mask], proba[mask].to_numpy(), threshold=threshold).items()}
+        scores.update(
+            {
+                "rows": int(mask.sum()),
+                "start_date": dates[mask].min().date().isoformat(),
+                "end_date": dates[mask].max().date().isoformat(),
+            }
+        )
+        result[name] = scores
+    return result
+
+
 def load_winner_config(path: Path = FINAL_WINNER_CONFIG_PATH) -> dict[str, Any]:
     if not path.exists():
         raise FileNotFoundError(f"Winner model configuration not found: {path}")
@@ -107,6 +136,8 @@ def train_winner(
             }
         )
 
+        metrics_by_source = scores_by_source(test_df[DATE_COLUMN], y_test, probabilities, threshold)
+
         mlflow.log_params(params)
         mlflow.log_param("threshold", threshold)
         mlflow.log_param("feature_set_name", config.get("feature_set_name", ""))
@@ -138,6 +169,7 @@ def train_winner(
         "threshold": threshold,
         "params": params,
         "metrics": metrics,
+        "metrics_by_source": metrics_by_source,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
     }
     joblib.dump(artifact, FINAL_WINNER_MODEL_ARTIFACT)

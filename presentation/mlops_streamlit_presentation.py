@@ -54,12 +54,14 @@ def read_json(path: Path) -> dict:
 
 METADATA = read_json(METADATA_PATH)
 MODEL_CONFIG = read_json(MODEL_CONFIG_PATH)
-METRICS = METADATA.get("metrics", {}) or MODEL_CONFIG.get("test_metrics", {})
+METRICS_BY_SOURCE = METADATA.get("metrics_by_source", {})
+METRICS = METRICS_BY_SOURCE.get("station_holdout") or METADATA.get("metrics", {}) or MODEL_CONFIG.get("test_metrics", {})
+OPEN_METEO_METRICS = METRICS_BY_SOURCE.get("open_meteo", {})
 FEATURES = METADATA.get("features") or MODEL_CONFIG.get("features", [])
 FEATURE_COUNT = int(METADATA.get("feature_count") or MODEL_CONFIG.get("feature_count") or len(FEATURES) or 68)
 THRESHOLD = float(METADATA.get("threshold") or MODEL_CONFIG.get("threshold") or 0.58)
 CATEGORICAL_FEATURES = METADATA.get("categorical_features", ["location"])
-TEST_PERIOD = (METRICS.get("test_start_date"), METRICS.get("test_end_date"))
+TEST_PERIOD = (METRICS.get("start_date") or METRICS.get("test_start_date"), METRICS.get("end_date") or METRICS.get("test_end_date"))
 
 
 def fmt_int(value: object) -> str:
@@ -3796,7 +3798,12 @@ def sidebar_navigation() -> tuple[str, int]:
             st.metric("Features", FEATURE_COUNT)
             st.metric("F1", fmt_pct(METRICS.get("f1")))
         if TEST_PERIOD[0] and TEST_PERIOD[1]:
-            st.caption(f"Chronological test window: {TEST_PERIOD[0]} to {TEST_PERIOD[1]}")
+            st.caption(f"Station hold-out: {TEST_PERIOD[0]} to {TEST_PERIOD[1]}")
+        if OPEN_METEO_METRICS:
+            st.caption(
+                f"Open-Meteo rows, {OPEN_METEO_METRICS.get('start_date')} to {OPEN_METEO_METRICS.get('end_date')}: "
+                f"ROC AUC {fmt_pct(OPEN_METEO_METRICS.get('roc_auc'))}, F1 {fmt_pct(OPEN_METEO_METRICS.get('f1'))}"
+            )
     return st.session_state.active_page, labels.index(st.session_state.active_page)
 
 
